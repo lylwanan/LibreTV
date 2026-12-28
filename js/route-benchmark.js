@@ -85,11 +85,12 @@
         if (!list.length) return;
         const video = hls.media;
         if (!resume) {
-            const playing = !video.paused;
+            const playing = hls.playbackPolicy?.suspend() ?? !video.paused;
             video.pause();
             hls.stopLoad();
             resume = () => {
                 if (currentHls !== hls || !hls.media) return;
+                if (hls.playbackPolicy) hls.playbackPolicy.testing = false;
                 hls.startLoad(video.currentTime);
                 if (playing) video.play().catch(() => {});
             };

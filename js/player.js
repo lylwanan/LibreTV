@@ -405,6 +405,8 @@ function initPlayer(videoUrl) {
 
     // 销毁旧实例
     if (art) {
+        currentHls?.destroy();
+        currentHls = null;
         art.destroy();
         art = null;
     }
@@ -414,17 +416,20 @@ function initPlayer(videoUrl) {
     // ts 分片可能需要远超 hls.js 默认 20s 的总下载超时(fragLoadingTimeout)。
     // 默认超时是"整段下载总时长"，中途有进度也不会重试，一旦超时会丢弃已下载数据
     // 从 0 重试，导致分片永远下不完、播放器一直转圈。以下参数针对慢网做了调整。
+    const native = isIOSDevice && nativePlayerEnabled;
+    document.getElementById('playbackControls').hidden = native;
+    document.getElementById('fragmentRoute').disabled = !VIDEO_PROXY_ENABLED;
+
     const hlsConfig = {
         debug: false,
-        // 始终使用自定义 loader: 它同时负责(1)把二进制分片改走 /proxy/ 中转 (2)按需过滤广告。
+        // 通用 loader 处理密钥和清单，视频分片由独立的 fLoader 处理。
         // 广告过滤是否生效由 loader 内部读取全局 adFilteringEnabled 决定。
         loader: CustomHlsJsLoader,
-        fLoader: VIDEO_PROXY_ENABLED ? createFragmentLoader() : undefined,
         enableWorker: true,
         lowLatencyMode: false,
-        backBufferLength: 60,        // 90 -> 60: 降低已播放缓冲的内存占用，不影响向前流畅度
-        maxBufferLength: 60,         // 30 -> 60: 慢网下缓存更长的前向内容，减少播放途中再次转圈
-        maxMaxBufferLength: 120,     // 60 -> 120: 允许在带宽空闲时缓存更多
+        backBufferLength: 30,
+        maxBufferLength: 120,
+        maxMaxBufferLength: 180,
         maxBufferSize: 60 * 1000 * 1000, // 30MB -> 60MB: 放宽字节上限以配合更大的缓冲时长
         maxBufferHole: 0.6,          // 0.5 -> 0.6: 对分片间小间隙更宽容，避免误判卡住
         // —— 慢网关键项：加大超时，避免"下载中被误判超时 -> 从头重试"的死循环 ——
@@ -460,7 +465,7 @@ function initPlayer(videoUrl) {
         volume: 0.8,
         isLive: false,
         muted: false,
-        autoplay: true,
+        autoplay: native,
         pip: true,
         autoSize: false,
         autoMini: true,
@@ -508,8 +513,10 @@ function initPlayer(videoUrl) {
                 }
 
                 // 创建新的HLS实例
-                const hls = new Hls(hlsConfig);
+                const policy = playbackPolicy();
+                const hls = new Hls({ ...hlsConfig, fLoader: createFragmentLoader(policy) });
                 currentHls = hls;
+                monitorPlayback(hls, video, policy);
 
                 // 跟踪是否已经显示错误
                 let errorDisplayed = false;
@@ -554,11 +561,6 @@ function initPlayer(videoUrl) {
                     video.appendChild(sourceElement);
                 }
                 video.disableRemotePlayback = false;
-
-                hls.on(Hls.Events.MANIFEST_PARSED, function () {
-                    video.play().catch(e => {
-                    });
-                });
 
                 hls.on(Hls.Events.ERROR, function (event, data) {
                     // 增加错误计数

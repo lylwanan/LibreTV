@@ -1,86 +1,118 @@
-// 每次播放独立记录各 CDN 的线路。保留原请求，避免慢网下反复丢弃已下载的数据。
-function createFragmentLoader() {
-    const routes = new Map();
+// 每个播放器最多保留一个待接管的主视频分片。只预取普通点播分片。
+function createFragmentLoader(policy) {
     const Loader = Hls.DefaultConfig.loader;
-    return class FragmentLoader {
-        constructor(config) {
-            this.config = config;
-            this.primary = new Loader(config);
-            // hls.js 在 load 之前就保存此对象的引用。
-            this.stats = this.primary.stats;
+    let pending, timer;
+    const directUntil = new Map();
+
+    function cancel() {
+        clearTimeout(timer);
+        pending?.loader.destroy();
+        pending = null;
+    }
+    policy.cancel = cancel;
+
+    function schedule(context, config, settings) {
+        const frag = context.frag;
+        if (frag?.type !== 'main' || context.part) return;
+        clearTimeout(timer);
+        if (!policy.prefetch || !Number.isInteger(frag.sn) || policy.ahead() < 6) return;
+        const details = policy.hls.levels[frag.level]?.details;
+        if (!details || details.live || policy.hls.audioTracks?.some(track => track.url)) return;
+        const next = details.fragments[frag.sn - details.startSN + 1];
+        if (!next || next.sn !== frag.sn + 1 || next.gap || next.byteRange?.length ||
+            next.cc !== frag.cc || next.url === frag.url || !/^https?:\/\//i.test(next.url)) return;
+        // 先给当前片独占带宽。下一片提前被正常请求时，新的 schedule 会清除此计时器。
+        timer = setTimeout(() => {
+            if (pending || !policy.prefetch || policy.ahead() < 6 || policy.testing) return;
+            const job = pending = new FragmentLoader(settings);
+            job.load({ ...context, frag: next, url: next.url, rangeStart: 0, rangeEnd: 0,
+                headers: {} }, config, null);
+        }, 800);
+    }
+
+    class FragmentLoader {
+        constructor(settings) {
+            this.settings = settings;
+            this.loader = new Loader(settings);
+            this.stats = this.loader.stats;
         }
 
         load(context, config, callbacks) {
             this.context = context;
+            this.callbacks = callbacks;
+            if (callbacks && context.frag?.type === 'main') {
+                const job = pending;
+                if (job && job.context.frag === context.frag && job.context.url === context.url &&
+                    !context.part && !context.rangeEnd) {
+                    pending = null;
+                    this.loader.destroy();
+                    this.adopted = job;
+                    job.callbacks = callbacks;
+                    job.context = context;
+                    job.stats = Object.assign(this.stats, job.stats);
+                    schedule(context, config, this.settings);
+                    if (job.result) job.deliver(...job.result);
+                    return;
+                }
+                cancel();
+                schedule(context, config, this.settings);
+            }
             const url = new URL(context.url, location.href);
             const proxied = url.origin === location.origin && url.pathname.startsWith(PROXY_URL);
-            if (proxied || !/^https?:$/.test(url.protocol) || this.config.progressive) {
-                this.primary.load(context, config, callbacks);
-                return;
-            }
-            const route = routes.get(url.origin) || { direct: false, nextProbe: 0 };
-            routes.set(url.origin, route);
-            const canDirect = location.protocol !== 'https:' || url.protocol === 'https:';
-            const firstDirect = route.direct;
-            let failures = 0;
-
-            const startBackup = () => {
-                if (this.done || this.backup) return;
-                clearTimeout(this.timer);
-                route.nextProbe = Date.now() + 30000;
-                this.backup = new Loader(this.config);
-                start(this.backup, !firstDirect);
-            };
-            const start = (loader, direct) => {
-                const request = { ...context, url: direct ? context.url : PROXY_URL + encodeURIComponent(context.url) };
+            const fixed = proxied || !/^https?:$/.test(url.protocol);
+            const mode = policy.mode;
+            const direct = mode === 'direct' || (mode === 'auto' && directUntil.get(url.origin) > Date.now());
+            const start = (useDirect, retry) => {
+                const request = { ...context, url: fixed || useDirect ? context.url : PROXY_URL + encodeURIComponent(context.url) };
                 const fail = (type, args) => {
-                    if (this.done) return;
-                    if (++failures === 1 && canDirect) return startBackup();
-                    this.done = true;
-                    clearTimeout(this.timer);
-                    callbacks[type](...args);
+                    if (!this.callbacks) {
+                        if (pending === this) cancel();
+                        return;
+                    }
+                    if (!retry && mode === 'auto' && !fixed &&
+                        (useDirect || location.protocol !== 'https:' || url.protocol === 'https:')) {
+                        this.loader.destroy();
+                        this.loader = new Loader(this.settings);
+                        start(!useDirect, true);
+                        return;
+                    }
+                    if (context.frag?.type === 'main') cancel();
+                    this.callbacks[type](...args);
                 };
-                // 非渐进式 XHR 仅在完成时交付数据，确保只向解码器提交一次。
-                loader.load(request, { ...config }, {
+                this.loader.load(request, { ...config }, {
                     onSuccess: (response, stats, ctx, xhr) => {
-                        if (this.done) return;
-                        this.done = true;
-                        clearTimeout(this.timer);
-                        route.direct = direct;
-                        if (loader !== this.primary) {
-                            this.primary.destroy();
-                            Object.assign(this.stats, stats);
-                        } else {
-                            this.backup?.destroy();
-                        }
-                        callbacks.onProgress?.(this.stats, context, response.data, xhr);
-                        callbacks.onSuccess(response, this.stats, context, xhr);
+                        if (retry) directUntil.set(url.origin, useDirect ? Date.now() + 30000 : 0);
+                        Object.assign(this.stats, stats);
+                        const result = [response, xhr, proxied || (!fixed && !useDirect) ? '代理' : '直连'];
+                        if (this.callbacks) this.deliver(...result);
+                        else this.result = result;
                     },
                     onError: (...args) => fail('onError', args),
                     onTimeout: (...args) => fail('onTimeout', args),
-                    onAbort: callbacks.onAbort,
+                    onAbort: (...args) => this.callbacks?.onAbort?.(...args),
                 });
             };
-            if (canDirect && Date.now() >= route.nextProbe) {
-                const delay = Math.max(1200, Math.min(4000, (context.frag?.duration || 4) * 500));
-                this.timer = setTimeout(startBackup, delay);
+            start(direct, false);
+        }
+
+        deliver(response, xhr, route) {
+            const { callbacks, stats, context } = this;
+            if (context.frag?.type === 'main' && context.frag.duration > 0) {
+                policy.sample = { route, bytes: stats.loaded, duration: context.frag.duration,
+                    seconds: (stats.loading.end - stats.loading.start) / 1000 };
             }
-            start(this.primary, firstDirect);
+            callbacks.onProgress?.(stats, context, response.data, xhr);
+            callbacks.onSuccess(response, stats, context, xhr);
         }
 
         abort() {
-            if (this.done) return;
-            this.done = true;
-            clearTimeout(this.timer);
-            this.backup?.destroy();
-            this.primary.abort();
+            if (this.context?.frag?.type === 'main') cancel();
+            (this.adopted || this).loader.abort();
         }
 
         destroy() {
-            this.done = true;
-            clearTimeout(this.timer);
-            this.primary.destroy();
-            this.backup?.destroy();
+            (this.adopted || this).loader.destroy();
         }
-    };
+    }
+    return FragmentLoader;
 }

@@ -208,6 +208,23 @@
             </div>
         </div>
 
+        <div class="player-container" id="playbackControls">
+            <div class="flex flex-wrap items-center gap-3 text-sm">
+                <label>分片线路
+                    <select id="fragmentRoute" class="bg-[#222] rounded-lg px-2 py-1">
+                        <option value="auto">自动（代理优先）</option>
+                        <option value="proxy">仅代理</option>
+                        <option value="direct">仅直连</option>
+                    </select>
+                </label>
+                <label><input type="checkbox" id="prefetch"> 提前下载一片</label>
+                <span id="bufferState" class="text-sky-400"></span>
+            </div>
+            <details class="text-sm text-gray-300 mt-2">
+                <summary class="cursor-pointer">播放统计</summary>
+                <div id="playbackStats" style="white-space:pre-line;line-height:1.8;font-variant-numeric:tabular-nums"></div>
+            </details>
+        </div>
         <!-- 集数导航 -->
         <div class="player-container">
             <div class="flex justify-between items-center my-4">
@@ -329,11 +346,12 @@
     <script src="libs/artplayer.min.js" crossorigin="anonymous"></script>
 
     <script src="js/m3u8-ad-filter.js?v=20261107"></script>
-    <script src="js/config.js?v=20261228"></script>
+    <script src="js/config.js?v=20261229"></script>
     <script src="js/password.js"></script>
     <script src="js/ui.js"></script>
-    <script src="js/fragment-loader.js?v=20261228"></script>
-    <script src="js/player.js?v=20261228"></script>
+    <script src="js/playback-policy.js"></script>
+    <script src="js/fragment-loader.js?v=20261229"></script>
+    <script src="js/player.js?v=20261229"></script>
 
     <script>
         // 创建全局环境变量对象
@@ -391,6 +409,6 @@
         <p id="routeResult" style="white-space:pre-line;margin-top:10px"></p>
         <p style="font-size:13px;color:#aab5c5">耗时超过片长会消耗缓冲。网络错误可能由跨域、证书或连接失败引起，不能据此判断限速。</p>
     </dialog>
-    <script src="js/route-benchmark.js"></script>
+    <script src="js/route-benchmark.js?v=2"></script>
 </body>
 </html>

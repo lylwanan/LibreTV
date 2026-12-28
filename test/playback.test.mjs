@@ -6,7 +6,9 @@ import { TVBOX_SITES, toProxyUrl } from '../tvbox-sites.mjs';
 
 const source = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-function playback() {
+function playback(mode = 'auto', ahead = 10) {
+    const fragments = [1,2,3].map(sn => ({ sn, level: 0, type: 'main', duration: 2, url: 'https://cdn.test/' + sn + '.ts' }));
+    const policy = { mode, ahead: () => ahead, prefetch: true, hls: {levels:[{ details: { fragments, startSN: 1 } }]} };
     const requests = [];
     let probe;
     class XMLHttpRequest {
@@ -23,34 +25,35 @@ function playback() {
     }
     const env = vm.createContext({
         location: new URL('https://local.test/player.html'), PROXY_URL: '/proxy/',
-        URL, XMLHttpRequest, performance, console,
+        URL, XMLHttpRequest, performance, console, policy,
         setTimeout(fn, ms) { if (ms < 5000) probe = fn; },
         clearTimeout() {},
     });
     env.self = env;
     vm.runInContext(source('libs/hls.min.js'), env);
-    const Loader = vm.runInContext(source('js/fragment-loader.js') + '\ncreateFragmentLoader()', env);
+    const Loader = vm.runInContext(source('js/fragment-loader.js') + '\ncreateFragmentLoader(policy)', env);
     const events = [];
-    function load(url = 'https://cdn.test/1.ts') {
+    function load(frag) {
         const loader = new Loader(env.Hls.DefaultConfig);
-        loader.load({ url, responseType: 'arraybuffer', rangeStart: 1, rangeEnd: 101 },
+        loader.load({ url: frag?.url || fragments[0].url, frag, responseType: 'arraybuffer', rangeStart: frag ? 0 : 1, rangeEnd: frag ? 0 : 101 },
             { loadPolicy: { maxTimeToFirstByteMs: 10000, maxLoadTimeMs: 120000 } },
             Object.fromEntries(['onProgress','onSuccess','onError','onTimeout','onAbort']
                 .map(name => [name, () => events.push(name)])));
         return loader;
     }
-    return { load, events, requests, probe: () => probe() };
+    return { load, events, requests, fragments, policy, probe: () => probe?.() };
 }
 
-test('slow proxy loses once, then direct route is reused with byte ranges', () => {
+test('auto only falls back after proxy failure and preserves ranges', () => {
     const p = playback();
     const loader = p.load();
     p.probe();
+    assert.equal(p.requests.length, 1);
     assert.match(p.requests[0].url, /^\/proxy\//);
+    p.requests[0].finish(502);
     assert.equal(p.requests[1].url, 'https://cdn.test/1.ts');
     assert.equal(p.requests[1].Range, 'bytes=1-100');
     p.requests[1].finish(206);
-    assert.ok(p.requests[0].cancelled);
     assert.equal(loader.stats.loaded, 100);
     assert.equal(loader.stats.aborted, false);
     assert.deepEqual(p.events, ['onProgress','onSuccess']);
@@ -58,13 +61,38 @@ test('slow proxy loses once, then direct route is reused with byte ranges', () =
     assert.equal(p.requests[2].url, 'https://cdn.test/1.ts');
 });
 
-test('one failed route does not discard an in-flight download', () => {
-    const p = playback();
-    p.load();
+test('manual routes never fall back', () => {
+    for (const mode of ['proxy', 'direct']) {
+        const p = playback(mode);
+        p.load();
+        assert.equal(p.requests[0].url.startsWith('/proxy/'), mode === 'proxy');
+        p.requests[0].finish(403);
+        assert.equal(p.requests.length, 1);
+        assert.deepEqual(p.events, ['onError']);
+    }
+});
+
+for (const completed of [true, false]) {
+    test('reuse one prefetched fragment, completed=' + completed, () => {
+        const p = playback();
+        p.load(p.fragments[0]);
+        p.probe();
+        p.requests[0].finish(200);
+        if (completed) p.requests[1].finish(200);
+        assert.equal(p.events.length, 2);
+        const next = p.load(p.fragments[1]);
+        if (!completed) p.requests[1].finish(200);
+        assert.equal(p.requests.length, 2);
+        assert.equal(next.stats.loaded, 100);
+        assert.equal(p.events.length, 4);
+    });
+}
+
+test('avoid prefetch on low buffer', () => {
+    const p = playback('auto', 4);
+    p.load(p.fragments[0]);
     p.probe();
-    p.requests[1].finish(403);
-    p.requests[0].finish(200);
-    assert.deepEqual(p.events, ['onProgress','onSuccess']);
+    assert.equal(p.requests.length, 1);
 });
 
 test('both failures report one error, without a third request', () => {
@@ -79,8 +107,9 @@ test('both failures report one error, without a third request', () => {
 
 test('seek cancels both downloads', () => {
     const p = playback();
-    const loader = p.load();
+    const loader = p.load(p.fragments[0]);
     p.probe();
+    assert.equal(p.requests.length, 2);
     loader.abort();
     assert.ok(p.requests.every(r => r.cancelled));
     assert.deepEqual(p.events, ['onAbort']);
@@ -154,4 +183,59 @@ test('route test isolates playback, alternates routes and excludes failed pairs'
     assert.match(elements.routeResult.textContent, /代理.*0 片超过片长/);
     elements.routeDialog.onclose();
     assert.deepEqual(actions, ['pause','stop','start','play']);
+});
+
+function bufferSession(duration = 60) {
+    const elements = {};
+    const document = { getElementById(id) { return elements[id] ??= new EventTarget(); } };
+    const localStorage = { getItem() { return null; } };
+    let tick, now = 0, ahead = 0;
+    const video = Object.assign(new EventTarget(), {
+        paused: true, currentTime: 0, duration,
+        buffered: { length: 1, start: () => 0, end: () => ahead },
+        async play() { this.paused = false; this.dispatchEvent(new Event('playing')); },
+        pause() { this.paused = true; }
+    });
+    const hls = { media: video, levels: [], on() {} };
+    const env = vm.createContext({ document, localStorage, video, hls, VIDEO_PROXY_ENABLED: true,
+        AbortController, performance: { now: () => now }, Hls: { Events: {} },
+        setInterval(fn) { tick = fn; } });
+    vm.runInContext(source('js/playback-policy.js') +
+        '\nconst policy = playbackPolicy(); policy.cancel = () => {}; monitorPlayback(hls, video, policy)', env);
+    return { video, hls, elements, update(seconds, ms = 250) { ahead = seconds; now += ms; tick(); } };
+}
+
+test('start at 8s, recover at 6s and count only genuine stalls', () => {
+    const p = bufferSession();
+    p.update(7);
+    assert.ok(p.video.paused);
+    p.update(8);
+    assert.ok(!p.video.paused);
+    p.update(0);
+    p.video.dispatchEvent(new Event('waiting'));
+    p.update(5);
+    assert.ok(p.video.paused);
+    p.update(6);
+    assert.ok(!p.video.paused);
+    assert.match(p.elements.playbackStats.textContent, /卡顿 1 次/);
+    p.video.pause();
+    p.video.dispatchEvent(new Event('waiting'));
+    p.update(9);
+    assert.ok(p.video.paused);
+});
+
+test('short clips and slow startup escape the normal threshold', () => {
+    const short = bufferSession(3);
+    short.update(2.95);
+    assert.ok(!short.video.paused);
+    const slow = bufferSession();
+    slow.update(2, 21000);
+    assert.ok(!slow.video.paused);
+});
+
+test('benchmark suspension prevents automatic startup', () => {
+    const p = bufferSession();
+    assert.ok(p.hls.playbackPolicy.suspend());
+    p.update(10);
+    assert.ok(p.video.paused);
 });
