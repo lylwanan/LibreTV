@@ -650,7 +650,7 @@ async function search({ fromUrl = false } = {}) {
         return;
     }
     
-    const key = JSON.stringify([query, selectedAPIs, customAPIs, localStorage.getItem('yellowFilterEnabled')]);
+    const key = JSON.stringify([query, [...selectedAPIs].sort(), customAPIs, localStorage.getItem('yellowFilterEnabled')]);
     displayedSearch = null;
     try {
         if (fromUrl) {
@@ -1105,6 +1105,7 @@ function playVideo(url, vod_name, sourceCode, episodeIndex = 0, vodId = '') {
     }
     
     // 在当前标签页中打开播放页面
+    document.getElementById('modal')?.classList.add('hidden');
     window.location.href = watchUrl;
 }
 

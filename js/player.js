@@ -8,8 +8,14 @@ function goBack(event) {
     const returnUrl = urlParams.get('returnUrl');
     
     if (returnUrl) {
-        // 如果URL中有returnUrl参数，优先使用
-        window.location.href = decodeURIComponent(returnUrl);
+        const target = decodeURIComponent(returnUrl);
+        const nav = window.navigation;
+        const previous = nav?.entries()[nav.currentEntry.index - 1];
+        if (previous?.url === target) {
+            window.history.back();
+            return;
+        }
+        window.location.replace(target);
         return;
     }
     

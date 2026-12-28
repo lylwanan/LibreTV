@@ -75,20 +75,17 @@ window.onload = function() {
     // 获取最终的URL字符串
     const finalPlayerUrl = playerUrlObj.toString();
     
-    // 更新手动重定向链接
+    // 替换中转页，确保播放器的上一条历史记录仍是原列表。
+    function openPlayer() {
+        clearInterval(statusInterval);
+        window.location.replace(finalPlayerUrl);
+    }
     if (manualRedirect) {
         manualRedirect.href = finalPlayerUrl;
+        manualRedirect.addEventListener('click', event => {
+            event.preventDefault();
+            openPlayer();
+        });
     }
-
-    // 更新meta refresh标签
-    const metaRefresh = document.querySelector('meta[http-equiv="refresh"]');
-    if (metaRefresh) {
-        metaRefresh.content = `3; url=${finalPlayerUrl}`;
-    }
-    
-    // 重定向到播放器页面
-    setTimeout(() => {
-        clearInterval(statusInterval);
-        window.location.href = finalPlayerUrl;
-    }, 2800); // 稍微早于meta refresh的时间，确保我们的JS控制重定向
+    setTimeout(openPlayer, 2800);
 };
