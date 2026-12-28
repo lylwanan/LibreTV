@@ -1,3 +1,19 @@
+// 多组线路常把网页播放器放在第一组，优先取一整组 HLS 分集，避免跨组重复。
+function extractEpisodes(playUrl) {
+    if (typeof playUrl !== 'string') return [];
+    let fallback = [];
+    for (const group of playUrl.split('$$$')) {
+        const urls = group.split('#').map(entry => {
+            const value = entry.trim();
+            return /^https?:\/\//i.test(value) ? value : value.slice(value.indexOf('$') + 1).trim();
+        }).filter(url => /^https?:\/\//i.test(url));
+        const hls = urls.filter(url => /\.m3u8(?:[?#]|$)/i.test(url));
+        if (hls.length) return hls;
+        if (!fallback.length) fallback = urls;
+    }
+    return fallback;
+}
+
 // 改进的API请求处理函数
 async function handleApiRequest(url) {
     const customApi = url.searchParams.get('customApi') || '';
@@ -135,27 +151,8 @@ async function handleApiRequest(url) {
                 // 获取第一个匹配的视频详情
                 const videoDetail = data.list[0];
                 
-                // 提取播放地址
-                let episodes = [];
-                
-                if (videoDetail.vod_play_url) {
-                    // 分割不同播放源
-                    const playSources = videoDetail.vod_play_url.split('$$$');
-                    
-                    // 提取第一个播放源的集数（通常为主要源）
-                    if (playSources.length > 0) {
-                        const mainSource = playSources[0];
-                        const episodeList = mainSource.split('#');
-                        
-                        // 从每个集数中提取URL
-                        episodes = episodeList.map(ep => {
-                            const parts = ep.split('$');
-                            // 返回URL部分(通常是第二部分，如果有的话)
-                            return parts.length > 1 ? parts[1] : '';
-                        }).filter(url => url && (url.startsWith('http://') || url.startsWith('https://')));
-                    }
-                }
-                
+                let episodes = extractEpisodes(videoDetail.vod_play_url);
+
                 // 如果没有找到播放地址，尝试使用正则表达式查找m3u8链接
                 if (episodes.length === 0 && videoDetail.vod_content) {
                     const matches = videoDetail.vod_content.match(M3U8_PATTERN) || [];

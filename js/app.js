@@ -1,14 +1,25 @@
 // 全局变量
-const previousDefaults = ["dyttzy","bfzy","ffzy","zy360","iqiyi","jisu","mdzy","zuid","baidu","lziapi","ffzyapi","ffzytv","juliang"];
-const defaultAPIs = [...previousDefaults, 'ukzy', 'guangsu', 'hongniu', 'wujin'];
+const defaultAPIs = Object.keys(API_SITES).filter(key => !API_SITES[key].adult);
 let selectedAPIs = JSON.parse(localStorage.getItem('selectedAPIs') || 'null');
-// 只升级仍使用旧默认列表的用户，保留手动选择和自定义源。
-if (!selectedAPIs || (!localStorage.getItem('sourcesMigrated20261228') &&
-    JSON.stringify(selectedAPIs) === JSON.stringify(previousDefaults))) {
+
+// 只升级仍使用上次默认列表的用户。旧版本只写过迁移标志，需兼容两版默认值。
+function usesDefaultSources(selected) {
+    if (!selected) return true;
+    const previous = localStorage.getItem('lastDefaultAPIs');
+    const sameSet = keys => selected.length === keys.length && keys.every(key => selected.includes(key));
+    if (previous) return sameSet(JSON.parse(previous));
+
+    const original = ['dyttzy', 'bfzy', 'ffzy', 'zy360', 'iqiyi', 'jisu', 'mdzy',
+        'zuid', 'baidu', 'lziapi', 'ffzyapi', 'ffzytv', 'juliang'];
+    return sameSet([...original, 'ukzy', 'guangsu', 'hongniu', 'wujin']) ||
+        (!localStorage.getItem('sourcesMigrated20261228') && sameSet(original));
+}
+
+if (usesDefaultSources(selectedAPIs)) {
     selectedAPIs = [...defaultAPIs];
     localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
 }
-localStorage.setItem('sourcesMigrated20261228', '1');
+localStorage.setItem('lastDefaultAPIs', JSON.stringify(defaultAPIs));
 let customAPIs = JSON.parse(localStorage.getItem('customAPIs') || '[]'); // 存储自定义API列表
 
 // 添加当前播放的集数索引

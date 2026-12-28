@@ -132,12 +132,11 @@ const DISABLED_API_SITES = {
 // API站点配置
 const API_SITES = {
     dyttzy: {
-        api: 'http://caiji.dyttzyapi.com/api.php/provide/vod',
+        api: 'https://api.dyttcj.com/api.php/provide/vod',
         name: '电影天堂资源',
-        detail: 'http://caiji.dyttzyapi.com', 
     },
     bfzy: {
-        api: 'https://bfzyapi.com/api.php/provide/vod',
+        api: 'https://bfzy2.tv/api.php/provide/vod',
         name: '暴风资源',
     },
     ffzy: {
@@ -154,9 +153,8 @@ const API_SITES = {
         name: 'iqiyi资源',
     },
     jisu: {
-        api: 'https://jszyapi.com/api.php/provide/vod',
+        api: 'https://jszyapicj.com/api.php/provide/vod',
         name: '极速资源',
-        detail: 'https://jszyapi.com', 
     },
     mdzy: {
         api: 'https://www.mdzyapi.com/api.php/provide/vod',
@@ -175,11 +173,11 @@ const API_SITES = {
     // ------------- 开始 -------------
     // "lziapi","ffzyapi","ffzytv","juliang"
     lziapi: {
-        api: 'https://cj.lziapi.com/api.php/provide/vod',
+        api: 'https://lzizy8.com/api.php/provide/vod',
         name: '量子',
     },
     ffzyapi: {
-        api: 'http://cj.ffzyapi.com/api.php/provide/vod',
+        api: 'https://api.ffzyapi.com/api.php/provide/vod',
         name: '非凡',
     },
     ffzytv: {
@@ -195,6 +193,13 @@ const API_SITES = {
     hongniu: { name: '红牛资源', api: 'https://www.hongniuzy3.com/api.php/provide/vod' },
     guangsu: { name: '光速资源', api: 'https://api.guangsuapi.com/api.php/provide/vod' },
     wujin: { name: '无尽资源', api: 'https://api.wujinapi.com/api.php/provide/vod' },
+    youzhi: { name: '优质资源', api: 'https://api.yyzy-tv.vip/inc/apijson.php' },
+    changzhang: { name: '厂长资源', api: 'https://api.changzhang.tv/api.php/provide/vod' },
+    muji: { name: '母鸡资源', api: 'https://mujiziyuan00.com/api.php/provide/vod' },
+    subo: { name: '速播资源', api: 'https://subocj.com/api.php/provide/vod' },
+    haohua: { name: '豪华资源', api: 'https://hhzyapi.com/api.php/provide/vod' },
+    jinying: { name: '金鹰资源', api: 'https://jyzyapi.com/provide/vod' },
+    huya: { name: '虎牙资源', api: 'https://www.huyaapi.com/api.php/provide/vod' },
     // 下面是一些成人内容的API源，默认隐藏，使用本项目浏览黄色内容违背项目初衷
     // 互联网上传播的色情内容将人彻底客体化、工具化，是性别解放和人类平等道路上的巨大障碍。
     // 这些黄色影片是资本主义父权制压迫的最恶毒体现，它将暴力和屈辱商品化，践踏人的尊严，对受害者造成无法弥愈的伤害，并毒害社会关系。
@@ -246,10 +251,6 @@ const API_SITES = {
     },
 
     // 下面是资源失效率高的API源，不建议使用
-    // subo: {
-    //     api: 'https://subocaiji.com/api.php/provide/vod',
-    //     name: '速播资源'
-    // },
     // fczy: {
     //     api: 'https://api.fczy888.me/api.php/provide/vod',
     //     name: '蜂巢资源'

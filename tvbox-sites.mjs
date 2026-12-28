@@ -35,19 +35,19 @@ const DISABLED_API_SITES = [
 ];
 
 export const TVBOX_SITES = [
-  { key: 'dyttzy',    name: '电影天堂资源', api: 'http://caiji.dyttzyapi.com/api.php/provide/vod' },
-  { key: 'bfzy',      name: '暴风资源',     api: 'https://bfzyapi.com/api.php/provide/vod' },
+  { key: 'dyttzy',    name: '电影天堂资源', api: 'https://api.dyttcj.com/api.php/provide/vod' },
+  { key: 'bfzy',      name: '暴风资源',     api: 'https://bfzy2.tv/api.php/provide/vod' },
   { key: 'ffzy',      name: '非凡影视',     api: 'http://ffzy5.tv/api.php/provide/vod' },
   { key: 'zy360',     name: '360资源',      api: 'https://360zy.com/api.php/provide/vod' },
   { key: 'iqiyi',     name: '爱奇艺资源',   api: 'https://www.iqiyizyapi.com/api.php/provide/vod' },
-  { key: 'jisu',      name: '极速资源',     api: 'https://jszyapi.com/api.php/provide/vod' },
+  { key: 'jisu',      name: '极速资源',     api: 'https://jszyapicj.com/api.php/provide/vod' },
   { key: 'mdzy',      name: '魔都资源',     api: 'https://www.mdzyapi.com/api.php/provide/vod' },
   { key: 'zuid',      name: '最大资源',     api: 'https://api.zuidapi.com/api.php/provide/vod' },
   { key: 'baidu',     name: '百度云资源',   api: 'https://api.apibdzy.com/api.php/provide/vod' },
   // 从 https://github.com/qist/tvbox 同步的 CMS 源
   // ------------- 开始 -------------
-  { key: 'lziapi', name: '量子', api: 'https://cj.lziapi.com/api.php/provide/vod' },
-  { key: 'ffzyapi', name: '非凡', api: 'http://cj.ffzyapi.com/api.php/provide/vod' },
+  { key: 'lziapi', name: '量子', api: 'https://lzizy8.com/api.php/provide/vod' },
+  { key: 'ffzyapi', name: '非凡', api: 'https://api.ffzyapi.com/api.php/provide/vod' },
   { key: 'ffzytv', name: '非凡2', api: 'https://ffzy.tv/api.php/provide/vod' },
   { key: 'juliang', name: '巨量 • 影视', api: 'https://api.juliang.live/api/provide/vod' },
   // ------------- 结束 -------------
@@ -55,6 +55,13 @@ export const TVBOX_SITES = [
   { key: 'hongniu', name: '红牛资源', api: 'https://www.hongniuzy3.com/api.php/provide/vod' },
   { key: 'guangsu', name: '光速资源', api: 'https://api.guangsuapi.com/api.php/provide/vod' },
   { key: 'wujin', name: '无尽资源', api: 'https://api.wujinapi.com/api.php/provide/vod' },
+  { key: 'youzhi', name: '优质资源', api: 'https://api.yyzy-tv.vip/inc/apijson.php' },
+  { key: 'changzhang', name: '厂长资源', api: 'https://api.changzhang.tv/api.php/provide/vod' },
+  { key: 'muji', name: '母鸡资源', api: 'https://mujiziyuan00.com/api.php/provide/vod' },
+  { key: 'subo', name: '速播资源', api: 'https://subocj.com/api.php/provide/vod' },
+  { key: 'haohua', name: '豪华资源', api: 'https://hhzyapi.com/api.php/provide/vod' },
+  { key: 'jinying', name: '金鹰资源', api: 'https://jyzyapi.com/provide/vod' },
+  { key: 'huya', name: '虎牙资源', api: 'https://www.huyaapi.com/api.php/provide/vod' },
 ].concat(DISABLED_API_SITES);
 
 // TVBox 播放器内核（ijk）常用默认参数，软/硬解码各一组

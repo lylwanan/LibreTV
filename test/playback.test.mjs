@@ -126,26 +126,55 @@ test('master playlist retains audio and both quality levels', () => {
     }
 });
 
-test('new default sources match TVBox and preserve manual choices', () => {
+test('web and TVBox have matching endpoints for all 24 default sources', () => {
     const sites = vm.runInNewContext(source('js/config.js') + '\nAPI_SITES');
-    const code = source('js/app.js').split('let customAPIs')[0];
+    const regular = Object.keys(sites).filter(k => !sites[k].adult);
+    assert.equal(regular.length, 24);
+    assert.equal(new Set(regular.map(k => sites[k].api)).size, regular.length);
+    for (const key of regular) {
+        assert.equal(TVBOX_SITES.find(s => s.key === key)?.api, sites[key].api);
+    }
+});
+
+test('migrate the two legacy default lists once, preserving custom selections', () => {
+    const code = source('js/config.js') + '\n' + source('js/app.js').split('let customAPIs')[0];
     const storage = new Map();
     const localStorage = { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v) };
-    const previous = vm.runInNewContext(code.split('const defaultAPIs')[0] + 'previousDefaults');
-    storage.set('selectedAPIs', JSON.stringify(previous));
-    vm.runInNewContext(code, { localStorage });
-    const selected = JSON.parse(storage.get('selectedAPIs'));
-    assert.equal(selected.length, 17);
-    for (const key of selected.slice(previous.length)) {
-        assert.equal(TVBOX_SITES.find(s => s.key === key).api, sites[key].api);
+    const original = 'dyttzy bfzy ffzy zy360 iqiyi jisu mdzy zuid baidu lziapi ffzyapi ffzytv juliang'.split(' ');
+    const previous = [...original, 'ukzy', 'guangsu', 'hongniu', 'wujin'];
+    function load(selected) {
+        if (selected) storage.set('selectedAPIs', JSON.stringify(selected));
+        vm.runInNewContext(code, { localStorage });
+        return JSON.parse(storage.get('selectedAPIs'));
     }
-    storage.set('selectedAPIs', JSON.stringify(previous));
-    vm.runInNewContext(code, { localStorage });
-    assert.equal(storage.get('selectedAPIs'), JSON.stringify(previous));
+    const defaults = load();
+    assert.equal(defaults.length, 24);
+    assert.ok(defaults.includes('youzhi'));
     storage.clear();
-    storage.set('selectedAPIs', '["custom_0"]');
-    vm.runInNewContext(code, { localStorage });
-    assert.equal(storage.get('selectedAPIs'), '["custom_0"]');
+    assert.deepEqual(load(original), defaults);
+    storage.clear();
+    storage.set('sourcesMigrated20261228', '1');
+    assert.deepEqual(load(previous), defaults);
+    assert.deepEqual(load(previous), previous);
+    for (const selection of [original, [], ['custom_0', 'ukzy']]) {
+        storage.clear();
+        storage.set('sourcesMigrated20261228', '1');
+        assert.deepEqual(load(selection), selection);
+    }
+});
+
+test('prefer one HLS group over web players and preserve episode order and signed URLs', () => {
+    const ctx = vm.createContext({ window: {} });
+    vm.runInContext(source('js/api.js'), ctx);
+    const parse = raw => Array.from(ctx.extractEpisodes(raw));
+    const web = 'https://example.com/player/1';
+    const first = 'https://video.example.com/1.m3u8?token=abc&ts=123';
+    const second = 'https://video.example.com/2.M3U8';
+    const groups = ['正片$' + web, '01$' + first + '#02$' + second, '备用$' + first];
+    assert.deepEqual(parse(groups.join('$$$')), [first, second]);
+    assert.deepEqual(parse(first), [first]);
+    assert.deepEqual(parse(groups[0]), [web]);
+    assert.deepEqual(parse(null), []);
 });
 
 test('route test isolates playback, alternates routes and excludes failed pairs', async () => {
