@@ -249,6 +249,7 @@
                         <span id="orderText">倒序排列</span>
                     </button>
                     
+                    <button id="routeTest" class="px-3 py-1 bg-[#222] hover:bg-[#333] border border-[#333] rounded-lg">线路测速</button>
                     <!-- 复制链接按钮 -->
                     <button title="复制播放链接" onclick="copyLinks()" class="px-2 py-1 bg-[#222] hover:bg-[#333] border border-[#333] text-white rounded-lg transition">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -328,10 +329,11 @@
     <script src="libs/artplayer.min.js" crossorigin="anonymous"></script>
 
     <script src="js/m3u8-ad-filter.js?v=20261107"></script>
-    <script src="js/config.js?v=20261107"></script>
+    <script src="js/config.js?v=20261228"></script>
     <script src="js/password.js"></script>
     <script src="js/ui.js"></script>
-    <script src="js/player.js?v=20261107"></script>
+    <script src="js/fragment-loader.js?v=20261228"></script>
+    <script src="js/player.js?v=20261228"></script>
 
     <script>
         // 创建全局环境变量对象
@@ -376,5 +378,19 @@
             });
         });
     </script>
+    <dialog id="routeDialog" style="margin:auto;width:min(94vw,560px);background:#16191f;color:#eee;padding:20px;border-radius:14px;line-height:1.7">
+        <form method="dialog"><button style="float:right;color:#7dd3fc">关闭</button></form>
+        <h2 style="font-size:19px;font-weight:bold">本机直连与本站代理</h2>
+        <p style="color:#bfc7d4;font-size:14px">暂停播放，交替下载同一画质的最多 6 个分片，每片下载两次，会消耗本机和服务器流量。关闭后恢复播放。</p>
+        <button id="routeRun" style="margin:12px 0;padding:5px 16px;background:#0369a1;border-radius:7px">开始测速</button>
+        <p id="routeStatus" aria-live="polite"></p>
+        <table style="width:100%;text-align:left;font-size:14px;font-variant-numeric:tabular-nums">
+            <thead><tr><th>片长</th><th>直连耗时</th><th>代理耗时</th></tr></thead>
+            <tbody id="routeRows"></tbody>
+        </table>
+        <p id="routeResult" style="white-space:pre-line;margin-top:10px"></p>
+        <p style="font-size:13px;color:#aab5c5">耗时超过片长会消耗缓冲。网络错误可能由跨域、证书或连接失败引起，不能据此判断限速。</p>
+    </dialog>
+    <script src="js/route-benchmark.js"></script>
 </body>
 </html>

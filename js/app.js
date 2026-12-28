@@ -1,5 +1,14 @@
 // 全局变量
-let selectedAPIs = JSON.parse(localStorage.getItem('selectedAPIs') || '["dyttzy","bfzy","ffzy","zy360","iqiyi","jisu","mdzy","zuid","baidu","lziapi","ffzyapi","ffzytv","juliang"]'); // 默认选中资源
+const previousDefaults = ["dyttzy","bfzy","ffzy","zy360","iqiyi","jisu","mdzy","zuid","baidu","lziapi","ffzyapi","ffzytv","juliang"];
+const defaultAPIs = [...previousDefaults, 'ukzy', 'guangsu', 'hongniu', 'wujin'];
+let selectedAPIs = JSON.parse(localStorage.getItem('selectedAPIs') || 'null');
+// 只升级仍使用旧默认列表的用户，保留手动选择和自定义源。
+if (!selectedAPIs || (!localStorage.getItem('sourcesMigrated20261228') &&
+    JSON.stringify(selectedAPIs) === JSON.stringify(previousDefaults))) {
+    selectedAPIs = [...defaultAPIs];
+    localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
+}
+localStorage.setItem('sourcesMigrated20261228', '1');
 let customAPIs = JSON.parse(localStorage.getItem('customAPIs') || '[]'); // 存储自定义API列表
 
 // 添加当前播放的集数索引
@@ -27,10 +36,6 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // 设置默认API选择（如果是第一次加载）
     if (!localStorage.getItem('hasInitializedDefaults')) {
-        // 默认选中资源
-        selectedAPIs = ["dyttzy","bfzy","ffzy","zy360","iqiyi","jisu","mdzy","zuid","baidu","lziapi","ffzyapi","ffzytv","juliang"];
-        localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
-        
         // 默认选中过滤开关
         localStorage.setItem('yellowFilterEnabled', 'true');
         localStorage.setItem(PLAYER_CONFIG.adFilteringStorage, 'true');

@@ -419,6 +419,7 @@ function initPlayer(videoUrl) {
         // 始终使用自定义 loader: 它同时负责(1)把二进制分片改走 /proxy/ 中转 (2)按需过滤广告。
         // 广告过滤是否生效由 loader 内部读取全局 adFilteringEnabled 决定。
         loader: CustomHlsJsLoader,
+        fLoader: VIDEO_PROXY_ENABLED ? createFragmentLoader() : undefined,
         enableWorker: true,
         lowLatencyMode: false,
         backBufferLength: 60,        // 90 -> 60: 降低已播放缓冲的内存占用，不影响向前流畅度
@@ -440,8 +441,8 @@ function initPlayer(videoUrl) {
         // —— ABR: 慢网下更保守，优先保证不卡而非高清晰度 ——
         startLevel: -1,
         capLevelToPlayerSize: true,   // 新增: 按播放器显示尺寸封顶清晰度，避免下载用不上的高码率
-        abrBandWidthEstimate: 300000, // 500000 -> 300000: 初始带宽估计更保守，起步不易冲高卡播
-        abrBandWidthFactor: 0.95,
+        abrEwmaDefaultEstimate: 300000, // 500000 -> 300000: 初始带宽估计更保守，起步不易冲高卡播
+        abrBandWidthFactor: 0.8,
         abrBandWidthUpFactor: 0.7,
         abrMaxWithRealBitrate: true,
         stretchShortVideoTrack: true,
@@ -761,6 +762,7 @@ class CustomHlsJsLoader extends Hls.DefaultConfig.loader {
             if (VIDEO_PROXY_ENABLED &&
                 context.responseType === 'arraybuffer' &&
                 typeof context.url === 'string' &&
+                !context.url.startsWith(location.origin + PROXY_URL) &&
                 /^https?:\/\//i.test(context.url)) {
                 context.url = PROXY_URL + encodeURIComponent(context.url);
             }

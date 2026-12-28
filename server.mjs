@@ -155,7 +155,6 @@ function isValidUrl(urlString) {
 // ===== m3u8 处理：把播放列表里的分片/KEY/MAP 地址改写为同样走本代理 =====
 // 逻辑移植自 api/proxy/[...path].mjs（Vercel 版），适配到 Express + axios。
 
-const M3U8_MAX_RECURSION = parseInt(process.env.M3U8_MAX_RECURSION || '5', 10);
 // 分片广告过滤开关（服务端 /proxy 与 tvbox 通道）。网页端另由播放器开关控制。
 const AD_FILTER_ENABLED = (process.env.AD_FILTER_ENABLED || 'true') === 'true';
 // 异前缀广告块的最大时长(秒)，超过则不认为是广告（防误删长段异源内容）
@@ -170,20 +169,6 @@ function streamToString(stream) {
     stream.on('end', () => resolve(data));
     stream.on('error', reject);
   });
-}
-
-// 拉取上游文本（m3u8 主列表递归取子列表时用）
-async function fetchUpstreamText(url) {
-  const r = await axios({
-    method: 'get',
-    url,
-    responseType: 'text',
-    timeout: config.timeout,
-    headers: { 'User-Agent': config.userAgent, 'Referer': 'https://movie.douban.com/' },
-    httpAgent,
-    httpsAgent,
-  });
-  return r.data;
 }
 
 // 取一个 URL 所在目录（用于解析 m3u8 里的相对分片地址）
@@ -217,10 +202,12 @@ function m3u8ResolveUrl(baseUrl, relativeUrl) {
 }
 
 // 处理媒体播放列表（分片列表）：把每个分片/KEY/MAP 改写为 /proxy/ 地址
-function processMediaPlaylist(url, content, base) {
+function processM3u8Content(url, content, base) {
   const baseUrl = m3u8BaseUrl(url);
   // 先剔除广告分片，再做地址改写（保证改写后的列表不含广告）
-  if (AD_FILTER_ENABLED && globalThis.LibreTVAdFilter) {
+  // 保留所有码率和独立音轨，交由客户端自适应选择。
+  const master = /^#EXT-X-(STREAM-INF|MEDIA):/m.test(content);
+  if (!master && AD_FILTER_ENABLED && globalThis.LibreTVAdFilter) {
     const r = globalThis.LibreTVAdFilter.sanitizeMediaPlaylist(content, baseUrl, {
       maxBlockSeconds: AD_MAX_BLOCK_SECONDS,
     });
@@ -235,61 +222,17 @@ function processMediaPlaylist(url, content, base) {
     const line = lines[i].trim();
     if (!line && i === lines.length - 1) { out.push(line); continue; } // 保留末尾空行
     if (!line) continue;
-    if (line.startsWith('#EXT-X-KEY')) {
-      out.push(line.replace(/URI="([^"]+)"/, (m, uri) => `URI="${toProxyUrl(base, m3u8ResolveUrl(baseUrl, uri))}"`));
-      continue;
-    }
-    if (line.startsWith('#EXT-X-MAP')) {
-      out.push(line.replace(/URI="([^"]+)"/, (m, uri) => `URI="${toProxyUrl(base, m3u8ResolveUrl(baseUrl, uri))}"`));
+    if (line.startsWith('#EXT-X-') && line.includes('URI="')) {
+      out.push(line.replace(/([:,])URI="([^"]+)"/g, (match, sep, uri) => {
+        const target = m3u8ResolveUrl(baseUrl, uri);
+        return /^https?:\/\//i.test(target) ? `${sep}URI="${toProxyUrl(base, target)}"` : match;
+      }));
       continue;
     }
     if (line.startsWith('#')) { out.push(line); continue; } // 其它标签原样保留
     out.push(toProxyUrl(base, m3u8ResolveUrl(baseUrl, line))); // 分片地址行
   }
   return out.join('\n');
-}
-
-// 处理主播放列表（多码率）：选最高带宽的子流，递归处理
-async function processMasterPlaylist(url, content, base, depth) {
-  if (depth > M3U8_MAX_RECURSION) {
-    throw new Error(`m3u8 递归深度超过上限(${M3U8_MAX_RECURSION}): ${url}`);
-  }
-  const baseUrl = m3u8BaseUrl(url);
-  const lines = content.split('\n');
-  let bestBw = -1;
-  let bestUrl = '';
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].startsWith('#EXT-X-STREAM-INF')) {
-      const m = lines[i].match(/BANDWIDTH=(\d+)/);
-      const bw = m ? parseInt(m[1], 10) : 0;
-      let uri = '';
-      for (let j = i + 1; j < lines.length; j++) {
-        const l = lines[j].trim();
-        if (l && !l.startsWith('#')) { uri = l; i = j; break; }
-      }
-      if (uri && bw >= bestBw) { bestBw = bw; bestUrl = m3u8ResolveUrl(baseUrl, uri); }
-    }
-  }
-  if (!bestUrl) {
-    for (let i = 0; i < lines.length; i++) {
-      const l = lines[i].trim();
-      if (l && !l.startsWith('#') && /\.m3u8($|\?)/i.test(l)) { bestUrl = m3u8ResolveUrl(baseUrl, l); break; }
-    }
-  }
-  if (!bestUrl) return processMediaPlaylist(url, content, base); // 没有子流，当媒体列表处理
-  const variant = await fetchUpstreamText(bestUrl);
-  if (!(variant && variant.trimStart().startsWith('#EXTM3U'))) {
-    return processMediaPlaylist(bestUrl, variant, base);
-  }
-  return processM3u8Content(bestUrl, variant, base, depth + 1);
-}
-
-// m3u8 入口：区分主列表 / 媒体列表
-async function processM3u8Content(url, content, base, depth) {
-  if (content.includes('#EXT-X-STREAM-INF') || content.includes('#EXT-X-MEDIA:')) {
-    return processMasterPlaylist(url, content, base, depth);
-  }
-  return processMediaPlaylist(url, content, base);
 }
 
 // 代理路由
@@ -316,6 +259,12 @@ app.get('/proxy/:encodedUrl', async (req, res) => {
     const maxRetries = config.maxRetries;
     let retries = 0;
 
+    // 直连先完成时，浏览器可能在代理收到上游响应头之前就取消请求。
+    const controller = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) controller.abort();
+    });
+
     const makeRequest = async () => {
       try {
         // 透传客户端的 Range 头: 视频分片可能使用字节范围请求(如 HLS/分片 mp4)，
@@ -332,6 +281,7 @@ app.get('/proxy/:encodedUrl', async (req, res) => {
           method: 'get',
           url: targetUrl,
           responseType: 'stream',
+          signal: controller.signal,
           timeout: config.timeout,
           headers: upstreamHeaders,
           // 复用到源站的 keep-alive 连接，省掉每个分片的握手/慢启动开销
@@ -339,7 +289,7 @@ app.get('/proxy/:encodedUrl', async (req, res) => {
           httpsAgent
         });
       } catch (error) {
-        if (retries < maxRetries) {
+        if (!controller.signal.aborted && retries < maxRetries) {
           retries++;
           log(`重试请求 (${retries}/${maxRetries}): ${targetUrl}`);
           return makeRequest();
@@ -368,7 +318,7 @@ app.get('/proxy/:encodedUrl', async (req, res) => {
       const text = await streamToString(response.data);
       if (text.trimStart().startsWith('#EXTM3U')) {
         const base = resolvePublicBase(req, tvboxBase);
-        const rewritten = await processM3u8Content(targetUrl, text, base, 0);
+        const rewritten = processM3u8Content(response.request?.res?.responseUrl || targetUrl, text, base);
         log(`已改写 m3u8 分片地址: ${targetUrl}`);
         res.status(200)
           .set('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8')
@@ -388,20 +338,14 @@ app.get('/proxy/:encodedUrl', async (req, res) => {
     res.status(response.status || 200);
     res.set(headers);
 
-    // 管道传输响应流
+    response.data.on('error', () => res.destroy());
     response.data.pipe(res);
-
-    // 客户端提前断开（切集/关页/拖动进度条）时销毁上游流，避免半读的连接卡在
-    // keep-alive 池里泄漏；正常读完时 socket 会自动归还连接池复用。
-    res.on('close', () => {
-      if (!res.writableFinished && response.data && !response.data.destroyed) {
-        response.data.destroy();
-      }
-    });
   } catch (error) {
+    if (res.destroyed || axios.isCancel(error)) return;
     console.error('代理请求错误:', error.message);
     if (error.response) {
       res.status(error.response.status || 500);
+      error.response.data.on('error', () => res.destroy());
       error.response.data.pipe(res);
     } else {
       res.status(500).send(`请求失败: ${error.message}`);

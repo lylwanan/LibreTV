@@ -15,7 +15,6 @@ const DISABLED_API_SITES = [
   { key: 'dbzy',      name: '豆瓣资源',     api: 'https://dbzy.com/api.php/provide/vod' },
   { key: 'mozhua',    name: '魔爪资源',     api: 'https://mozhuazy.com/api.php/provide/vod' },
   { key: 'yinghua',   name: '樱花资源',     api: 'https://m3u8.apiyhzy.com/api.php/provide/vod' },
-  { key: 'wujin',     name: '无尽资源',     api: 'https://api.wujinapi.me/api.php/provide/vod' },
   { key: 'wwzy',      name: '旺旺短剧',     api: 'https://wwzy.tv/api.php/provide/vod' },
   { key: 'ikun',      name: 'iKun资源',     api: 'https://ikunzyapi.com/api.php/provide/vod' },
   { key: 'haiwaikan', name: '海外看 采集', api: 'https://haiwaikan.com/api.php/provide/vod' },
@@ -35,8 +34,6 @@ const DISABLED_API_SITES = [
   { key: 'caiji', name: '影视 • 电影天堂', api: 'http://caiji.dyttzyapi.com/api.php/provide/vod' },
 ];
 
-// 21 个常规采集站（均为苹果CMS协议：/api.php/provide/vod）
-// ["dyttzy","bfzy","ffzy","zy360","iqiyi","jisu","mdzy","zuid","baidu","lziapi","ffzyapi","ffzytv","juliang"]
 export const TVBOX_SITES = [
   { key: 'dyttzy',    name: '电影天堂资源', api: 'http://caiji.dyttzyapi.com/api.php/provide/vod' },
   { key: 'bfzy',      name: '暴风资源',     api: 'https://bfzyapi.com/api.php/provide/vod' },
@@ -54,6 +51,10 @@ export const TVBOX_SITES = [
   { key: 'ffzytv', name: '非凡2', api: 'https://ffzy.tv/api.php/provide/vod' },
   { key: 'juliang', name: '巨量 • 影视', api: 'https://api.juliang.live/api/provide/vod' },
   // ------------- 结束 -------------
+  { key: 'ukzy', name: 'U酷资源', api: 'https://api.ukuapi88.com/api.php/provide/vod' },
+  { key: 'hongniu', name: '红牛资源', api: 'https://www.hongniuzy3.com/api.php/provide/vod' },
+  { key: 'guangsu', name: '光速资源', api: 'https://api.guangsuapi.com/api.php/provide/vod' },
+  { key: 'wujin', name: '无尽资源', api: 'https://api.wujinapi.com/api.php/provide/vod' },
 ].concat(DISABLED_API_SITES);
 
 // TVBox 播放器内核（ijk）常用默认参数，软/硬解码各一组

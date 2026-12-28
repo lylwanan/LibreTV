@@ -3,7 +3,7 @@ const PROXY_URL = '/proxy/';    // 适用于 Cloudflare, Netlify (带重写), Ve
 // 是否让视频的二进制分片(ts/key/initSegment)走服务端 /proxy/ 中转。
 // 背景: 视频源站常按客户端 IP/地域限速，本地直连分片可能只有 ~100KB/s 而频繁卡顿;
 // 而部署服务器(VPS)到源站往往快数倍。开启后 m3u8 播放列表仍直连(体积只有几 KB),
-// 仅把大的分片交给服务器拉取再流式转发，从而绕开本地到源站的慢链路。
+// 分片优先走代理，慢速或失败时尝试直连，并按源站记住先完成的线路。
 // 若你的服务器到源站并不比本地快，或担心服务器带宽/流量成本，可将其设为 false。
 const VIDEO_PROXY_ENABLED = true;
 // const HOPLAYER_URL = 'https://hoplayer.com/index.html';
@@ -63,10 +63,6 @@ const DISABLED_API_SITES = {
     yinghua: {
         api: 'https://m3u8.apiyhzy.com/api.php/provide/vod',
         name: '樱花资源'
-    },
-    wujin: {
-        api: 'https://api.wujinapi.me/api.php/provide/vod',
-        name: '无尽资源'
     },
     wwzy: {
         api: 'https://wwzy.tv/api.php/provide/vod',
@@ -195,6 +191,10 @@ const API_SITES = {
         name: '巨量 • 影视',
     },
     // ------------- 结束 -------------
+    ukzy: { name: 'U酷资源', api: 'https://api.ukuapi88.com/api.php/provide/vod' },
+    hongniu: { name: '红牛资源', api: 'https://www.hongniuzy3.com/api.php/provide/vod' },
+    guangsu: { name: '光速资源', api: 'https://api.guangsuapi.com/api.php/provide/vod' },
+    wujin: { name: '无尽资源', api: 'https://api.wujinapi.com/api.php/provide/vod' },
     // 下面是一些成人内容的API源，默认隐藏，使用本项目浏览黄色内容违背项目初衷
     // 互联网上传播的色情内容将人彻底客体化、工具化，是性别解放和人类平等道路上的巨大障碍。
     // 这些黄色影片是资本主义父权制压迫的最恶毒体现，它将暴力和屈辱商品化，践踏人的尊严，对受害者造成无法弥愈的伤害，并毒害社会关系。
@@ -253,10 +253,6 @@ const API_SITES = {
     // fczy: {
     //     api: 'https://api.fczy888.me/api.php/provide/vod',
     //     name: '蜂巢资源'
-    // },
-    // ukzy: {
-    //     api: 'https://api.ukuapi88.com/api.php/provide/vod',
-    //     name: 'U酷资源'
     // },
 };
 
