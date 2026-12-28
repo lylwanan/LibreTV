@@ -46,7 +46,7 @@ window.onload = function() {
     let returnUrl = '';
     if (backUrl) {
         // 有显式指定的返回URL
-        returnUrl = decodeURIComponent(backUrl);
+        returnUrl = backUrl; // URLSearchParams 已解码，保留关键词中的转义字符
     } else if (referrer && (referrer.includes('/s=') || referrer.includes('?s='))) {
         // 来源是搜索页面
         returnUrl = referrer;

@@ -88,7 +88,7 @@ function initDouban() {
         });
         
         // 初始更新显示状态
-        updateDoubanVisibility();
+        if (!getSearchKeyword()) updateDoubanVisibility();
 
         // 滚动到页面顶部
         window.scrollTo(0, 0);
@@ -105,11 +105,6 @@ function initDouban() {
     
     // 换一批按钮事件监听
     setupDoubanRefreshBtn();
-    
-    // 初始加载热门内容
-    if (localStorage.getItem('doubanEnabled') === 'true') {
-        renderRecommend(doubanCurrentTag, doubanPageSize, doubanPageStart);
-    }
 }
 
 // 根据设置更新豆瓣区域的显示状态
