@@ -484,7 +484,7 @@ function initPlayer(videoUrl) {
         fullscreen: true,
         fullscreenWeb: true,
         subtitleOffset: false,
-        miniProgressBar: true,
+        miniProgressBar: Artplayer.utils.isMobile, // 桌面端收起控制栏时隐藏底部细进度条
         mutex: true,
         backdrop: true,
         playsInline: true,
