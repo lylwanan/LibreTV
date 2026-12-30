@@ -1,3 +1,4 @@
+import '../../js/m3u8-ad-filter.js';
 // functions/proxy/[[path]].js
 
 // --- 配置 (现在从 Cloudflare 环境变量读取) ---
@@ -31,7 +32,6 @@ export async function onRequest(context) {
     const DEBUG_ENABLED = (env.DEBUG === 'true');
     const CACHE_TTL = parseInt(env.CACHE_TTL || '86400'); // 默认 24 小时
     const MAX_RECURSION = parseInt(env.MAX_RECURSION || '5'); // 默认 5 层
-    // 广告过滤已移至播放器处理，代理不再执行
     let USER_AGENTS = [ // 提供一个基础的默认值
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
     ];
@@ -288,6 +288,7 @@ export async function onRequest(context) {
 
     // 处理媒体 M3U8 播放列表 (包含视频/音频片段)
     function processMediaPlaylist(url, content) {
+        content = globalThis.LibreTVAdFilter.sanitizeMediaPlaylist(content, url).text;
         const baseUrl = getBaseUrl(url);
         const lines = content.split('\n');
         const output = [];

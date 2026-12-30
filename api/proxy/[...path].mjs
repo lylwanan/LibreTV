@@ -1,3 +1,4 @@
+import '../../js/m3u8-ad-filter.js';
 // /api/proxy/[...path].mjs - Vercel Serverless Function (ES Module)
 
 import fetch from 'node-fetch';
@@ -34,7 +35,6 @@ try {
     console.error(`[代理日志] 解析环境变量 USER_AGENTS_JSON 出错: ${e.message}。使用默认 User Agent。`);
 }
 
-// 广告过滤在代理中禁用，由播放器处理
 const FILTER_DISCONTINUITY = false;
 
 
@@ -250,6 +250,7 @@ function processMapLine(line, baseUrl) {
  }
 
 function processMediaPlaylist(url, content) {
+    content = globalThis.LibreTVAdFilter.sanitizeMediaPlaylist(content, url).text;
     const baseUrl = getBaseUrl(url);
     if (!baseUrl) {
         logDebug(`无法确定媒体列表的 Base URL: ${url}，相对路径可能无法处理。`);
@@ -261,7 +262,6 @@ function processMediaPlaylist(url, content) {
         // 保留最后一个空行
         if (!line && i === lines.length - 1) { output.push(line); continue; }
         if (!line) continue; // 跳过中间空行
-        // 广告过滤已禁用
         if (line.startsWith('#EXT-X-KEY')) { output.push(processKeyLine(line, baseUrl)); continue; }
         if (line.startsWith('#EXT-X-MAP')) { output.push(processMapLine(line, baseUrl)); continue; }
         if (line.startsWith('#EXTINF')) { output.push(line); continue; }
@@ -452,9 +452,9 @@ export default async function handler(req, res) {
         const content = await upstream.text();
 
         // —— 如果是 M3U8，处理并返回 ——
-        if (isM3U8Content(content, contentType)) {
+        if (isM3u8Content(content, contentType)) {
             console.info('正在处理 M3U8 内容: ${targetUrl}');
-            const processedM3u8 = await processM3U8Content(targetUrl, content);
+            const processedM3u8 = await processM3u8Content(targetUrl, content);
 
             console.info(`成功处理 M3U8: ${targetUrl}`);
             // 发送处理后的 M3U8 响应

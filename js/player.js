@@ -422,6 +422,8 @@ function initPlayer(videoUrl) {
     // ts 分片可能需要远超 hls.js 默认 20s 的总下载超时(fragLoadingTimeout)。
     // 默认超时是"整段下载总时长"，中途有进度也不会重试，一旦超时会丢弃已下载数据
     // 从 0 重试，导致分片永远下不完、播放器一直转圈。以下参数针对慢网做了调整。
+    const rawProxy = document.documentElement.dataset.rawProxy === 'true';
+    // iOS 的播放器选择只由用户设置决定，过滤能力只影响原生播放的请求线路。
     const native = isIOSDevice && nativePlayerEnabled;
     document.getElementById('playbackControls').hidden = native;
     document.getElementById('fragmentRoute').disabled = !VIDEO_PROXY_ENABLED;
@@ -501,12 +503,11 @@ function initPlayer(videoUrl) {
                 // iOS 上 hls.js 只能走 ManagedMediaSource，实测 (2026-11-07) 同一网络下
                 // 网页播放明显卡顿、Safari 原生 HLS 流畅。iOS 默认交给系统原生播放器，
                 // 可在首页设置面板「系统原生播放器」开关里关闭回到 hls.js。
-                if (isIOSDevice && nativePlayerEnabled) {
+                if (native) {
                     // 原生播放不需要（也不能要）CORS 属性：crossOrigin 会强制
                     // 要求源站返回 CORS 头，采集站 CDN 大多没有，反而会导致加载失败
                     video.removeAttribute('crossorigin');
-                    setupNativeHlsFallback(video, url);
-                    video.src = url;
+                    setupNativeHls(video, url, !rawProxy);
                     return;
                 }
 
@@ -776,15 +777,15 @@ class CustomHlsJsLoader extends Hls.DefaultConfig.loader {
             }
 
             // ——（2）广告过滤：拦截 manifest 和 level 请求，移除广告分段 ——
-            if (adFilteringEnabled && (context.type === 'manifest' || context.type === 'level')) {
+            if (adFilteringEnabled && ['manifest', 'level', 'audioTrack'].includes(context.type)) {
                 const onSuccess = callbacks.onSuccess;
-                callbacks.onSuccess = function (response, stats, context) {
+                callbacks.onSuccess = function (response, stats, context, ...details) {
                     // 如果是m3u8文件，处理内容以移除广告分段
                     if (response.data && typeof response.data === 'string') {
                         // 过滤广告片段 - 与服务端共用 js/m3u8-ad-filter.js 的识别规则
-                        response.data = filterAdsFromM3U8(response.data, true, context.url);
+                        response.data = filterAdsFromM3U8(response.data, true, response.url || context.url);
                     }
-                    return onSuccess(response, stats, context);
+                    return onSuccess(response, stats, context, ...details);
                 };
             }
             // 执行原始load方法
@@ -793,25 +794,29 @@ class CustomHlsJsLoader extends Hls.DefaultConfig.loader {
     }
 }
 
-// iOS 原生 HLS 的兜底：直连源站失败（部分采集站防盗链）时，改走 /proxy/ 中转重试一次。
-// 走 /proxy/ 后服务端会携带伪造 Referer，并把 m3u8 里的分片/KEY 重写回中转地址，
-// 原生播放器仍按普通 HLS 播放。
-function setupNativeHlsFallback(video, url) {
-  if (/^\/proxy\//.test(url)) return; // 已经是中转地址，不再兜底
-  let played = false;
-  let retried = false;
-  const onPlaying = () => { played = true; };
-  const onError = () => {
-    if (played || retried) return;
-    retried = true;
-    video.removeEventListener('error', onError);
-    video.removeEventListener('playing', onPlaying);
-    video.src = PROXY_URL + encodeURIComponent(url);
-    video.load();
-    video.play().catch(() => {});
-  };
-  video.addEventListener('error', onError);
-  video.addEventListener('playing', onPlaying);
+// 原生 HLS 不经过 hls.js，开启过滤时让代理先处理清单。首播失败只换一次线路。
+function setupNativeHls(video, url, canFilter) {
+    const target = new URL(url, location.href);
+    if (!/^https?:$/.test(target.protocol) ||
+        (target.origin === location.origin && target.pathname.startsWith(PROXY_URL))) {
+        video.src = url;
+        return;
+    }
+    const proxy = PROXY_URL + encodeURIComponent(target.href);
+    const [first, fallback] = canFilter && adFilteringEnabled && VIDEO_PROXY_ENABLED ? [proxy, url] : [url, proxy];
+    const cleanup = () => {
+        video.removeEventListener('playing', cleanup);
+        video.removeEventListener('error', retry);
+    };
+    const retry = () => {
+        cleanup();
+        video.src = fallback;
+        video.load();
+        video.play().catch(() => {});
+    };
+    video.addEventListener('playing', cleanup);
+    video.addEventListener('error', retry);
+    video.src = first;
 }
 
 // 过滤可疑的广告内容

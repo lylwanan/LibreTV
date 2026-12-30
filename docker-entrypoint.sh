@@ -21,6 +21,9 @@ replace_env_vars() {
   # Replace the password placeholder in all HTML files with the hashed password
   find /usr/share/nginx/html -type f -name "*.html" -exec sed -i "s/window.__ENV__.PASSWORD = \"{{PASSWORD}}\";/window.__ENV__.PASSWORD = \"${password_hash}\";/g" {} \;
   
+  # Nginx/Lua 只转发原始清单，原生播放优先直连，避免无效中转。
+  sed -i 's/<html lang=/<html data-raw-proxy="true" lang=/' /usr/share/nginx/html/player.html
+
   echo "Environment variables have been injected into HTML files."
 }
 

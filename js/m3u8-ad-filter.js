@@ -79,18 +79,55 @@
         try { return new URL(uri, baseUrl).toString(); } catch { return null; }
     }
 
+    // 只在识别时还原代理地址，输出保留原 URI 及签名。
+    function sourceUri(uri) {
+        const match = uri.match(/^(?:https?:\/\/[^/]+)?\/proxy\/(https?%3A%2F%2F[^?#]+)/i);
+        if (!match) return uri;
+        try { return decodeURIComponent(match[1]); } catch { return uri; }
+    }
+
+    function sequence(uri) {
+        const m = basenameOf(uri).match(/^(.*?)(\d{1,12})(\.[a-z0-9]+)$/i);
+        return m && { pattern: m[1] + '|' + m[3], n: Number(m[2]) };
+    }
+
+    function follows(a, b) {
+        return a && b && a.pattern === b.pattern && b.n === a.n + 1;
+    }
+
     // 识别广告分片下标集合
-    function detectAdSegments(segments, baseUrl, opts) {
+    function detectAdSegments(segments, baseUrl, opts = {}) {
         const now = opts.now || Date.now();
         const marks = new Set();
         if (!segments.length) return marks;
+
+        const uris = segments.map(s => sourceUri(s.uri));
+        const numbers = uris.map(sequence);
+        const limit = opts.maxBlockSeconds || 120;
+
+        // 仅在前后各有连续正片且跳过插入块后编号恰好衔接时删除同目录插播。
+        if (opts.enableSequence !== false) {
+            for (let i = 2; i < segments.length - 2; i++) {
+                if (!follows(numbers[i - 2], numbers[i - 1]) || follows(numbers[i - 1], numbers[i])) continue;
+                let duration = 0;
+                for (let j = i; j < segments.length - 2; j++) {
+                    duration += segments[j].duration;
+                    if (!segments[j].duration || duration > limit) break;
+                    if (follows(numbers[i - 1], numbers[j + 1]) && follows(numbers[j + 1], numbers[j + 2])) {
+                        for (let k = i; k <= j; k++) marks.add(k);
+                        i = j;
+                        break;
+                    }
+                }
+            }
+        }
 
         // 规则 A: 时间戳命名
         if (opts.enableTimestamp !== false) {
             const lo = now - 2 * 365 * DAY_MS;
             const hi = now + 365 * DAY_MS;
             segments.forEach((s, i) => {
-                const m = basenameOf(s.uri).match(/^(\d{13})(\d+)\.(ts|m4s|mp4|aac)$/);
+                const m = basenameOf(uris[i]).match(/^(\d{13})(\d+)\.(ts|m4s|mp4|aac)$/);
                 if (!m) return;
                 const epoch = parseInt(m[1], 10);
                 if (epoch >= lo && epoch <= hi) marks.add(i);
@@ -99,20 +136,30 @@
 
         // 规则 B: 异前缀连续块
         if (opts.enableForeignBlock !== false) {
-            const keys = segments.map((s) => prefixKeyOf(resolveUrl(baseUrl, s.uri)));
+            const originBase = sourceUri(String(baseUrl || ''));
+            const keys = uris.map(uri => prefixKeyOf(resolveUrl(originBase, uri)));
             const counts = new Map();
-            keys.forEach(k => { if (k) counts.set(k, counts.get(k) || 1); });
+            keys.forEach(k => { if (k) counts.set(k, (counts.get(k) || 0) + 1); });
             let dominant = null, dominantCount = 0;
             counts.forEach((c, k) => { if (c > dominantCount) { dominant = k; dominantCount = c; } });
             const share = dominantCount / segments.length;
             if (dominant && share >= (opts.minDominantShare || 0.8)) {
+                // 同一备用目录反复以单片穿插时，可能是 CDN 轮换。
+                const isolated = new Set();
+                keys.forEach((key, index) => {
+                    if (key !== dominant && keys[index - 1] === dominant && keys[index + 1] === dominant) {
+                        isolated.add(key);
+                    }
+                });
                 let i = 0;
                 while (i < segments.length) {
                     if (!keys[i] || keys[i] === dominant) { i++; continue; }
                     let j = i, dur = 0;
                     while (j < segments.length && keys[j] && keys[j] !== dominant) { dur += segments[j].duration; j++; }
-                    const runLen = j - i;
-                    if (runLen < segments.length && dur <= (opts.maxBlockSeconds || 120)) {
+                    // 同一编号序列切换 CDN 时保留正片。
+                    const continuous = follows(numbers[i - 1], numbers[i]) || follows(numbers[j - 1], numbers[j]);
+                    const rotating = j === i + 1 && isolated.has(keys[i]) && counts.get(keys[i]) > 1;
+                    if (!continuous && !rotating && dur > 0 && dur <= limit) {
                         for (let k = i; k < j; k++) marks.add(k);
                     }
                     i = j;
@@ -126,6 +173,10 @@
     function sanitizeMediaPlaylist(text, baseUrl, opts) {
         opts = opts || {};
         const original = String(text);
+        // 主列表中的 URI 是码率/音轨，不是媒体分片。
+        if (!/^#EXTINF:/m.test(original) || /^#EXT-X-STREAM-INF:/m.test(original)) {
+            return { text: original, removed: [], removedCount: 0, removedDuration: 0 };
+        }
         const { header, segments, footer } = parsePlaylist(original);
         const marks = detectAdSegments(segments, baseUrl, opts);
 

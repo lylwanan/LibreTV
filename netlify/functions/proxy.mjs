@@ -1,3 +1,4 @@
+import '../../js/m3u8-ad-filter.js';
 // /netlify/functions/proxy.mjs - Netlify Function (ES Module)
 
 import fetch from 'node-fetch';
@@ -121,6 +122,7 @@ function isM3u8Content(content, contentType) {
 function processKeyLine(line, baseUrl) { return line.replace(/URI="([^"]+)"/, (match, uri) => { const absoluteUri = resolveUrl(baseUrl, uri); logDebug(`Processing KEY URI: Original='${uri}', Absolute='${absoluteUri}'`); return `URI="${rewriteUrlToProxy(absoluteUri)}"`; }); }
 function processMapLine(line, baseUrl) { return line.replace(/URI="([^"]+)"/, (match, uri) => { const absoluteUri = resolveUrl(baseUrl, uri); logDebug(`Processing MAP URI: Original='${uri}', Absolute='${absoluteUri}'`); return `URI="${rewriteUrlToProxy(absoluteUri)}"`; }); }
 function processMediaPlaylist(url, content) {
+    content = globalThis.LibreTVAdFilter.sanitizeMediaPlaylist(content, url).text;
     const baseUrl = getBaseUrl(url); if (!baseUrl) { logDebug(`Could not determine base URL for media playlist: ${url}. Cannot process relative paths.`); }
     const lines = content.split('\n'); const output = [];
     for (let i = 0; i < lines.length; i++) {
